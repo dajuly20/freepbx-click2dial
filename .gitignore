@@ -1,2 +1,4 @@
+.env
+!.env.example
 *.conf
 !config.example.conf

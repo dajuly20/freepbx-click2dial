@@ -9,6 +9,10 @@
 
 set -euo pipefail
 
+LOG_FILE="/tmp/freepbx-click2dail-setup.log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+echo "=== $(date '+%Y-%m-%d %H:%M:%S') install.sh $* ==="
+
 BIN_DIR="$HOME/.local/bin"
 APP_DIR="$HOME/.local/share/applications"
 CONFIG_DIR="$HOME/.config"
@@ -46,12 +50,12 @@ run() {
 
 check_dependencies() {
     local missing=()
-    for cmd in kdialog xdg-mime update-desktop-database; do
+    for cmd in zenity xdg-mime update-desktop-database; do
         command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
     done
     if [ "${#missing[@]}" -gt 0 ]; then
         echo "Fehlende Abhängigkeiten: ${missing[*]}" >&2
-        echo "Installiere sie z. B. mit: sudo apt install kde-cli-tools xdg-utils desktop-file-utils" >&2
+        echo "Installiere sie z. B. mit: sudo apt install zenity xdg-utils desktop-file-utils" >&2
         exit 1
     fi
     if [ -z "${BASH_VERSION:-}" ]; then
@@ -60,8 +64,34 @@ check_dependencies() {
     fi
 }
 
+do_uninstall() {
+    run rm -f "$BIN_DIR/freepbx-dial.sh"
+    run rm -f "$APP_DIR/freepbx-dial.desktop"
+    run update-desktop-database "$APP_DIR" 2>/dev/null || true
+
+    if [ -f "$PREVIOUS_HANDLER_FILE" ]; then
+        PREV=$(cat "$PREVIOUS_HANDLER_FILE")
+        echo "Stelle vorherigen tel:-Handler wieder her: $PREV"
+        run xdg-mime default "$PREV" x-scheme-handler/tel
+        run rm -f "$PREVIOUS_HANDLER_FILE"
+    else
+        echo "Kein vorheriger Handler gesichert — tel:-Zuordnung bleibt ggf. ungesetzt."
+        echo "Manuell setzen mit: xdg-mime default <handler>.desktop x-scheme-handler/tel"
+    fi
+
+    echo
+    echo "Hinweis: $CONFIG_FILE wurde NICHT gelöscht (enthält ggf. Zugangsdaten)."
+    echo "Falls gewünscht, manuell entfernen: rm $CONFIG_FILE"
+}
+
 do_install() {
     check_dependencies
+
+    if [ -f "$BIN_DIR/freepbx-dial.sh" ]; then
+        echo "Vorherige Installation gefunden — deinstalliere zuerst..."
+        do_uninstall
+        echo
+    fi
 
     run mkdir -p "$BIN_DIR" "$APP_DIR"
 
@@ -102,26 +132,6 @@ do_install() {
     echo
     echo "Installation abgeschlossen. tel:-Links werden jetzt über FreePBX geroutet."
     echo "Test:  $BIN_DIR/freepbx-dial.sh \"tel:+4915258958900\""
-}
-
-do_uninstall() {
-    run rm -f "$BIN_DIR/freepbx-dial.sh"
-    run rm -f "$APP_DIR/freepbx-dial.desktop"
-    run update-desktop-database "$APP_DIR" 2>/dev/null || true
-
-    if [ -f "$PREVIOUS_HANDLER_FILE" ]; then
-        PREV=$(cat "$PREVIOUS_HANDLER_FILE")
-        echo "Stelle vorherigen tel:-Handler wieder her: $PREV"
-        run xdg-mime default "$PREV" x-scheme-handler/tel
-        run rm -f "$PREVIOUS_HANDLER_FILE"
-    else
-        echo "Kein vorheriger Handler gesichert — tel:-Zuordnung bleibt ggf. ungesetzt."
-        echo "Manuell setzen mit: xdg-mime default <handler>.desktop x-scheme-handler/tel"
-    fi
-
-    echo
-    echo "Hinweis: $CONFIG_FILE wurde NICHT gelöscht (enthält ggf. Zugangsdaten)."
-    echo "Falls gewünscht, manuell entfernen: rm $CONFIG_FILE"
 }
 
 case "$MODE" in

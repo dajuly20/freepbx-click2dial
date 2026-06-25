@@ -9,11 +9,9 @@ Asterisk ruft dich an → nach Abheben wird automatisch zur Zielnummer verbunden
 
 ## Voraussetzungen
 
-- `kdialog` (für die Eingabe-/Fehlerdialoge; unter GNOME alternativ `zenity`
-  und die entsprechenden Aufrufe im Skript anpassen)
+- `zenity` (für Eingabe-/Fehlerdialoge; `sudo apt install zenity`)
 - Bash mit `/dev/tcp`-Unterstützung (Standard bei den meisten Distros)
-- Ein AMI-User in FreePBX: **Settings → Asterisk Manager Users**
-  - `read`/`write` mindestens auf `call,originate`
+- Ein AMI-User in FreePBX (siehe unten)
 - Wissen, ob deine Extensions `PJSIP` oder `chan_sip` nutzen
   (FreePBX → Applications → Extensions → Spalte "Device")
 
@@ -38,6 +36,98 @@ Falls `~/.local/bin` noch nicht in deinem `PATH` ist:
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 ```
+
+## AMI-User in FreePBX anlegen
+
+### FreePBX 15 und älter (GUI)
+
+**Admin → Asterisk Manager Interface → Add Manager**
+
+1. Felder ausfüllen:
+   - **Username** — z. B. `click2dial`
+   - **Password** — sicheres Passwort
+   - **Deny** — `0.0.0.0/0.0.0.0`
+   - **Permit** — `127.0.0.1/255.255.255.255` (oder dein LAN-Bereich)
+2. Berechtigung **Originate** aktivieren
+3. **Submit** → **Apply Config**
+
+### FreePBX 16+ (Configdatei)
+
+Ab Version 16 gibt es keine GUI für AMI-User mehr. User werden per Datei angelegt:
+
+```bash
+sudo nano /etc/asterisk/manager.d/click2dial.conf
+```
+
+Inhalt:
+
+```ini
+[click2dial]
+secret = sicheresPasswort
+deny = 0.0.0.0/0.0.0.0
+permit = 127.0.0.1/255.255.255.255
+read = system
+write = originate
+```
+
+Danach Asterisk neu laden:
+
+```bash
+sudo asterisk -rx "manager reload"
+```
+
+Zugangsdaten danach in `~/.config/freepbx-click2dial.conf` eintragen:
+
+```ini
+FREEPBX_AMI_USER=click2dial
+FREEPBX_AMI_PASS=yourpassword
+FREEPBX_AMI_HOST=pbx.local   # IP oder Hostname deiner FreePBX
+```
+
+### AMI von außen erreichbar machen (ab FreePBX 16)
+
+Ab Version 16 lauscht AMI standardmäßig nur auf `127.0.0.1:5038` und ist damit
+vom Desktop-PC aus nicht direkt erreichbar. Zwei Optionen:
+
+**Option A — AMI auf LAN-Interface öffnen:**
+
+Per SSH auf dem FreePBX-Server `/etc/asterisk/manager.conf` bearbeiten:
+
+```bash
+sudo nano /etc/asterisk/manager.conf
+```
+
+`bindaddr` von `127.0.0.1` auf `0.0.0.0` ändern:
+
+```ini
+[general]
+enabled = yes
+port = 5038
+bindaddr = 0.0.0.0
+```
+
+Danach neu laden:
+
+```bash
+fwconsole reload
+```
+
+Prüfen ob die Einstellung aktiv ist:
+
+```bash
+asterisk -rx "manager show settings"
+# TCP Bindaddress: 0.0.0.0:5038
+```
+
+Den **Permit**-Wert des AMI-Users auf den LAN-Bereich einschränken
+(z. B. `192.168.188.0/255.255.255.0`), damit AMI nicht offen im Netz hängt.
+
+**Option B — SSH-Tunnel (sicherer, kein AMI-Exposure):**
+```bash
+ssh -L 5038:127.0.0.1:5038 user@pbx.local
+```
+Dann in der Config `FREEPBX_AMI_HOST=127.0.0.1` setzen. Der Tunnel muss
+aktiv sein, solange Click-to-Call genutzt wird.
 
 ## Konfiguration
 
@@ -66,10 +156,8 @@ Rechte-Setup und Deinstallation per `--uninstall`.
 ## Deinstallation
 
 ```bash
-rm ~/.local/bin/freepbx-dial.sh
-rm ~/.local/share/applications/freepbx-dial.desktop
-update-desktop-database ~/.local/share/applications
+./install.sh --uninstall
 ```
 
-(Den ursprünglichen `tel:`-Handler, z. B. KDE Connect, danach wieder per
-`xdg-mime default <dein-handler>.desktop x-scheme-handler/tel` setzen.)
+Entfernt den Handler und stellt den vorherigen `tel:`-Handler automatisch wieder her.
+Die Config-Datei `~/.config/freepbx-click2dial.conf` bleibt erhalten (enthält Zugangsdaten).
