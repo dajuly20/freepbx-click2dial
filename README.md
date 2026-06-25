@@ -52,6 +52,11 @@ AMI-Login läuft hier per Klartext-TCP. Nur in einem vertrauenswürdigen Netz
 (z. B. über WireGuard-Tunnel) oder mit IP-Beschränkung in `manager.conf`
 verwenden. AMI nicht offen ins Internet exponieren.
 
+## Troubleshooting & Betrieb
+
+Siehe [USAGE.md](USAGE.md) für PJSIP/SIP-Unterschiede, AMI-Fehlermeldungen,
+Rechte-Setup und Deinstallation per `--uninstall`.
+
 ## Test ohne Desktop-Integration
 
 ```bash
