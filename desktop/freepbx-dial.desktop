@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FreePBX Click-to-Call
+Comment=Ruft eine Nummer über FreePBX/Asterisk an
+Exec=freepbx-dial.sh %u
+Icon=call-start
+MimeType=x-scheme-handler/tel;
+NoDisplay=true
+Terminal=false
+Categories=Utility;Telephony;
